@@ -357,9 +357,13 @@ describeFast("transport selection against CHR (#588)", () => {
 			"/certificate/add name=centrs-588 common-name=127.0.0.1 key-usage=digital-signature,key-encipherment,key-cert-sign,tls-server",
 		);
 		expect(await ros("/certificate/sign centrs-588")).toContain("done");
-		await configure(
-			"/ip/service/set [find name=www-ssl dynamic=no] certificate=centrs-588 disabled=no",
-		);
+		// A signed certificate can take a moment to become a valid value here.
+		const useCertificate =
+			"/ip/service/set [find name=www-ssl dynamic=no] certificate=centrs-588 disabled=no";
+		const deadline = Date.now() + 10_000;
+		while ((await ros(useCertificate)) !== "" && Date.now() < deadline)
+			await Bun.sleep(250);
+		await configure(useCertificate);
 		await configure(
 			"/ip/service/set [find name=api-ssl dynamic=no] disabled=no",
 		);
