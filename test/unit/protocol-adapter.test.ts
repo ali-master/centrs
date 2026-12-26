@@ -4,12 +4,14 @@ import {
 	NOT_SENT_TRANSPORT_CODES,
 } from "../../src/core/fanout.ts";
 import { mapRouterOsError } from "../../src/core/routeros-errors.ts";
+import { validateRouterOsScript } from "../../src/execute.ts";
 import {
 	CentrsError,
 	type CentrsErrorCode,
 	createProtocolAdapter,
 	type ProtocolAdapterConfig,
 } from "../../src/index.ts";
+import { captureNative } from "./parity-harness.ts";
 
 type FetchHandler = (
 	url: string,
@@ -566,5 +568,55 @@ describe("native pre-aborted incremental request", () => {
 			rows.push(row);
 		expect(rows).toEqual([]);
 		await adapter.close();
+	});
+});
+
+describe("native API validation on RouterOS 6 (#386)", () => {
+	for (const inspect of [true, false]) {
+		test(
+			inspect ? "missing inspect" : "missing as-string during :parse",
+			async () => {
+				const message = inspect ? "no such command" : "unknown parameter";
+				const { sentences, result } = await captureNative(
+					[
+						[["!trap", `=message=${message}`], ["!done"]],
+						[["!re", "=version=6.49.21 (long-term)"], ["!done"]],
+					],
+					async (adapter) => {
+						try {
+							if (inspect) await adapter.inspect("child", "system,identity");
+							else
+								await validateRouterOsScript(
+									"/system/identity/print",
+									adapter,
+									"native-api",
+								);
+						} catch (error) {
+							return error as CentrsError;
+						}
+						throw new Error("validation unexpectedly passed");
+					},
+				);
+				expect(sentences[1]?.[0]).toBe("/system/resource/print");
+				expect(result.code).toBe("routeros/version-unsupported");
+				expect(result.summary).toContain("6.49.21");
+				expect(result.remediation).toContain("--no-validate");
+			},
+		);
+	}
+	test("keeps the original trap on v7 or when the version read fails", async () => {
+		for (const probe of [
+			[["!re", "=version=7.25.3"], ["!done"]],
+			[["!trap", "=message=not enough permissions"], ["!done"]],
+		]) {
+			const { result } = await captureNative(
+				[[["!trap", "=message=unknown parameter"], ["!done"]], probe],
+				(adapter) =>
+					adapter
+						.execute({ path: "", command: "", script: ":put 1" })
+						.catch((e: CentrsError) => e.code),
+			);
+			expect(result).toBe("routeros/api-trap");
+		}
 	});
 });
