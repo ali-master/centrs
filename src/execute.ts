@@ -991,7 +991,11 @@ export async function validateRouterOsScript(
 		if (isPreflightNoAnswer(error)) {
 			throw asPreflightNoAnswer(error, via, PARSE_CHECK);
 		}
-		if (error instanceof CentrsError && isPreflightTransportError(error)) {
+		if (
+			error instanceof CentrsError &&
+			(isPreflightTransportError(error) ||
+				error.code === "routeros/version-unsupported")
+		) {
 			throw error;
 		}
 		if (error instanceof CentrsError && error.code.startsWith("validation/")) {
