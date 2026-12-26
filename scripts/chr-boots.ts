@@ -33,7 +33,13 @@ if (import.meta.main) {
 				)
 			: join(homedir(), ".local", "share", "quickchr"));
 	const file = Bun.file(join(root, "boot-log.ndjson"));
-	const log = (await file.exists()) ? await file.text() : "";
+	// quickchr creates the log on its first successful boot. Without one the
+	// count is unknown, not zero: the boots may have been logged elsewhere.
+	if (!(await file.exists())) {
+		console.log("::warning::No quickchr boot log found; CHR boots not counted");
+		process.exit(0);
+	}
+	const log = await file.text();
 	await Bun.write(join(env["RUNNER_TEMP"] || tmpdir(), "boot-log.ndjson"), log);
 	const { count, medianMs } = bootSummary(log);
 	const summary = `CHR boots: ${count}${medianMs === undefined ? "" : ` (median boot ${(medianMs / 1000).toFixed(1)} s)`}`;

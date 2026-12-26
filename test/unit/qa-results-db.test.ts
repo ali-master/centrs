@@ -1,4 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { bootSummary } from "../../scripts/chr-boots.ts";
 import {
 	allRuns,
@@ -304,4 +307,37 @@ test("count boot lines even when instance names repeat, and preserve the count i
 	expect(allRuns(history).map((r) => r.chr_boots)).toEqual([null, 0, 4]);
 	history.close();
 	db.close();
+});
+
+test("a missing boot log leaves the count unknown, an empty one counts zero", async () => {
+	const dir = await mkdtemp(join(tmpdir(), "chr-boots-"));
+	try {
+		const output = join(dir, "output");
+		const collect = async () => {
+			await Bun.write(output, "");
+			const child = Bun.spawn(
+				[process.execPath, join(import.meta.dir, "../../scripts/chr-boots.ts")],
+				{
+					env: {
+						...process.env,
+						QUICKCHR_DATA_DIR: dir,
+						RUNNER_TEMP: join(dir, "runner"),
+						GITHUB_OUTPUT: output,
+						GITHUB_STEP_SUMMARY: "",
+					},
+					stdout: "pipe",
+				},
+			);
+			const stdout = await new Response(child.stdout).text();
+			expect(await child.exited).toBe(0);
+			return { stdout, output: await Bun.file(output).text() };
+		};
+		const missing = await collect();
+		expect(missing.output).toBe("");
+		expect(missing.stdout).toContain("::warning::");
+		await Bun.write(join(dir, "boot-log.ndjson"), "");
+		expect((await collect()).output).toBe("count=0\n");
+	} finally {
+		await rm(dir, { recursive: true, force: true });
+	}
 });
