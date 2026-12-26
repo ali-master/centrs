@@ -40,7 +40,7 @@ never a downgrade target, and no other command rides it.
 ## Synopsis
 
 ```text
-centrs btest client <router> [--protocol udp|tcp] [--direction receive|transmit|both] \
+centrs btest client <router> [--protocol udp|tcp] [--direction receive|rx|transmit|tx|both] \
                     [--duration 15s] [--interval 1s] [--connection-count N] \
                     [--local-udp-tx-size N] [--remote-udp-tx-size N] \
                     [--local-tx-speed bps] [--remote-tx-speed bps] [--random-data] \
@@ -61,7 +61,8 @@ centrs btest server [--authenticate[=false]] [--user U] [--password P] \
   only `--bind` (a server safety control) and the shared `--format`.
 - **Client** connects to a RouterOS bandwidth server (or a `btest.exe`/centrs
   server), authenticates if required, runs the test in the requested direction,
-  and streams live throughput reports plus a final summary.
+  and streams live throughput reports plus a final summary. The CLI accepts
+  `tx` for `transmit` and `rx` for `receive`. Reports use the full names.
 - **Server** listens on TCP/UDP port 2000, answers the handshake, performs the
   EC-SRP5 server role when `authenticate=yes`, runs the requested test, and
   streams session events. It runs in the foreground until `--duration` elapses or
