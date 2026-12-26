@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { bootSummary } from "../../scripts/chr-boots.ts";
 import {
 	allRuns,
 	channelPolicy,
@@ -284,4 +285,23 @@ describe("history JSONL round-trip", () => {
 		expect(statuses[0]?.latestResolvedVersion).toBe("7.23.1");
 		expect(statuses[0]?.latestOutcome).toBe("fail");
 	});
+});
+
+test("count boot lines even when instance names repeat, and preserve the count in history", () => {
+	const log = [4000, 1000, 3000, 2000]
+		.map((bootMs) => JSON.stringify({ name: "same", bootMs }))
+		.join("\n");
+	expect(bootSummary(log + "\n")).toEqual({ count: 4, medianMs: 2500 });
+	expect(bootSummary("")).toEqual({ count: 0 });
+	expect(() => bootSummary("{}")).toThrow();
+	const db = memoryDb();
+	const rows = [undefined, 0, 4].map((chrBoots) =>
+		recordQaRun(db, { channel: "stable", outcome: "pass", chrBoots }),
+	);
+	const history = rebuildHistoryDb(
+		parseHistoryJsonl(rows.map(serializeRun).join("\n")),
+	);
+	expect(allRuns(history).map((r) => r.chr_boots)).toEqual([null, 0, 4]);
+	history.close();
+	db.close();
 });
