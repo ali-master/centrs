@@ -141,6 +141,11 @@ publish `0.2.0-next.<run_number>` to `@next`; `@latest` stays on 0.1.10.
 
 ### Fixed
 
+- REST, SSH and SFTP ignore WinBox's `:8291` in a saved CDB target (#717).
+  If your service listens on 8291, set `www-port=8291`, `www-ssl-port=8291`
+  or `ssh-port=8291` on the record. Other saved ports and ports supplied by
+  the caller still work.
+
 - **A CDB on a USB stick or SMB share can be written** (#698). FAT and exFAT
   (and some SMB shares) have no hard links, and every CDB write needed one:
   `devices init` failed `cdb/create-failed`, and `add`/`set`/`remove` and

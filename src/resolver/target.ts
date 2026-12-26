@@ -283,6 +283,10 @@ export function resolveTarget(
 			? { kind: "cdb", key: `record:${cdb.recordIndex}` }
 			: hostSetting.source;
 
+	// A saved :8291 belongs to WinBox. Keep other embedded ports for records
+	// that already use a custom REST or SSH endpoint (#717).
+	const winBoxPort =
+		parsedUrl.port === "8291" && hostFromCdbRecord(hostSetting, cdb);
 	const isNative = via === "native-api";
 	const isSsh = via === "ssh";
 	let port: number;
@@ -292,7 +296,10 @@ export function resolveTarget(
 		// SSH (sftp/scp/exec) addresses host:22 and carries its own crypto, so the
 		// URL scheme is irrelevant. An explicit `--port` / URL port wins over 22.
 		tls = false;
-		port = portSetting?.value ?? typedPort(candidate, parsedUrl) ?? 22;
+		port =
+			portSetting?.value ??
+			(winBoxPort ? undefined : typedPort(candidate, parsedUrl)) ??
+			22;
 		baseUrl = `ssh://${formatHostForUrl(parsedUrl.hostname)}:${port}`;
 	} else if (isNative) {
 		// Native API ignores the URL scheme for its wire protocol; it defaults to
@@ -324,7 +331,9 @@ export function resolveTarget(
 		baseUrl = `${tls ? "api-ssl" : "api"}://${formatHostForUrl(parsedUrl.hostname)}:${port}`;
 	} else {
 		tls = scheme === "https";
-		port = portSetting?.value ?? readPort(parsedUrl, scheme);
+		port =
+			portSetting?.value ??
+			(winBoxPort ? defaultPortForScheme(scheme) : readPort(parsedUrl, scheme));
 		baseUrl = `${scheme}://${formatHostForUrl(parsedUrl.hostname)}:${port}/rest`;
 	}
 
