@@ -20,7 +20,9 @@ verified by RouterOS's own verifier**, and a wrong-password reject. TCP
 multi-connection (`connection-count > 1`) data fan-out is implemented for
 unauthenticated tests (the client joins the negotiated extra connections; the join
 format is grounded against RouterOS 7.23.1); authenticated sessions stay
-single-stream. See
+single-stream. When centrs is the **server**, use `connection-count=1` on
+the RouterOS TCP client. The server refuses parallel joins and reports the
+required option in its session warnings (#653). See
 `docs/MATRIX.md` → Components (the `btest` rows) for the cell states — that is the
 only status surface. v1 scope: **both** modes (client + server), **EC-SRP5 +
 unauthenticated** auth, **TCP and UDP** tests. Legacy pre-6.43 double-MD5 is out of

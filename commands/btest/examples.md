@@ -63,12 +63,16 @@ centrs btest server --authenticate=false --bind 0.0.0.0 --duration 20s --format 
 ```
 
 While the server runs, the CHR executes `/tool/bandwidth-test $GW protocol=tcp
-direction=receive duration=10s`. At completion the **summary envelope** is
+direction=receive connection-count=1 duration=10s`. At completion the **summary envelope** is
 `ok: true`, `meta.via: "btest"`, with `data.sessions[0]` =
 `{ client, protocol: "tcp", direction: "transmit", user: "" }` (the server
 transmits on the client's `receive`) and a non-zero aggregate tx rate;
 `data.stopReason: "duration-elapsed"`. The server's measured tx is within
 tolerance of the CHR's reported `rx-total-average`.
+
+If the client omits `connection-count`, RouterOS requests 20 connections.
+It reports `status: test unsupported`. The server records a warning naming
+`connection-count=1` and no successful session (#653).
 
 ### 2. Unauthenticated UDP transmit (CSV stream)
 
@@ -91,7 +95,7 @@ is gated behind the SLIRP smoke test and is not asserted here yet.
 centrs btest server --authenticate --user $U --password $P --bind 0.0.0.0 --duration 20s --format json
 ```
 
-CHR runs `/tool/bandwidth-test $GW protocol=tcp direction=receive user=$U
+CHR runs `/tool/bandwidth-test $GW protocol=tcp connection-count=1 direction=receive user=$U
 password=$P duration=10s`. The EC-SRP5 **server role** verifies the client proof;
 the summary `data.sessions[0]` carries `user: "$U"`, `protocol: "tcp"`,
 `direction: "transmit"` (server transmits on the client's `receive`), `ok: true`,
