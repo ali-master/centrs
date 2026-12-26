@@ -414,7 +414,7 @@ export function resolveTransport(input: {
 	const target = (
 		via: RouterOsProtocol,
 		ladder: { cdb?: CdbResolution; config: Env } = { cdb, config },
-		options: { secure?: boolean; ignoreRecordPort?: boolean } = {},
+		options: { secure?: boolean } = {},
 	): ResolvedTarget =>
 		resolveTarget(
 			{
@@ -423,7 +423,6 @@ export function resolveTransport(input: {
 				port: request.port,
 				macResolution,
 				restScheme: options.secure ? "secure" : "by-port",
-				ignoreRecordPort: options.ignoreRecordPort,
 			},
 			env,
 			via,
@@ -471,7 +470,7 @@ export function resolveTransport(input: {
 					},
 				}
 			: ladder,
-		{ secure: native.tls, ignoreRecordPort: true },
+		{ secure: native.tls },
 	);
 	return {
 		...base,

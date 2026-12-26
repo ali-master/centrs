@@ -161,8 +161,10 @@ Rules:
   native's existing explicit 8728 (plain) / 8729 (TLS) rule. A port typed in
   the target URL fills the gap when no port flag or setting gives one; when
   both are given, `--port` wins, because it travels with `--via` (#622). One
-  exception: native API ignores the port of a target that matched a CDB
-  record, because a record's `host:port` is often its WinBox port. An invalid
+  exception: a bare port in the address of a matched CDB record is WinBox's, so
+  REST, SSH, SFTP and native API all ignore it (#717). Save those ports under
+  the keys above; an `http(s)://host:port` address still names a REST port. An
+  invalid
   value warns `cdb/invalid-option` and counts as absent. When nothing else
   chooses the transport (no `via`, no port from the caller, no `http(s)://`
   target), a record that has any of the four REST and native keys supplies each

@@ -58,8 +58,6 @@ export interface TargetResolveInput {
 	 * fall back to REST over TLS).
 	 */
 	restScheme?: "by-port" | "secure";
-	/** REST only: ignore a port inside a matched CDB record's target, which may be WinBox's. */
-	ignoreRecordPort?: boolean;
 }
 
 export interface ResolvedTarget {
@@ -311,6 +309,9 @@ export function resolveTarget(
 			? { kind: "cdb", key: `record:${cdb.recordIndex}` }
 			: hostSetting.source;
 
+	// The CDB is WinBox's file: a bare port in a record's address is WinBox's,
+	// never a REST, SSH or API port (#717). A record names those with its
+	// per-service keys, or REST with an `http(s)://` address.
 	const isNative = via === "native-api";
 	const isSsh = via === "ssh";
 	let port: number;
@@ -320,7 +321,10 @@ export function resolveTarget(
 		// SSH (sftp/scp/exec) addresses host:22 and carries its own crypto, so the
 		// URL scheme is irrelevant. An explicit `--port` / URL port wins over 22.
 		tls = false;
-		port = portSetting?.value ?? typedPort(candidate, parsedUrl) ?? 22;
+		port =
+			portSetting?.value ??
+			(fromRecord ? undefined : typedPort(candidate, parsedUrl)) ??
+			22;
 		baseUrl = `ssh://${formatHostForUrl(parsedUrl.hostname)}:${port}`;
 	} else if (isNative) {
 		// Native API ignores the URL scheme for its wire protocol; it defaults to
@@ -350,9 +354,10 @@ export function resolveTarget(
 		tls = scheme === "https";
 		port =
 			portSetting?.value ??
-			(input.ignoreRecordPort && fromRecord && explicitScheme === undefined
-				? defaultPortForScheme(scheme)
-				: (typedPort(candidate, parsedUrl) ?? defaultPortForScheme(scheme)));
+			(fromRecord && explicitScheme === undefined
+				? undefined
+				: typedPort(candidate, parsedUrl)) ??
+			defaultPortForScheme(scheme);
 		baseUrl = `${scheme}://${formatHostForUrl(parsedUrl.hostname)}:${port}/rest`;
 	}
 

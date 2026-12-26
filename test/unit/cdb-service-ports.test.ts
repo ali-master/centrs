@@ -110,6 +110,40 @@ describe("CDB service port keys: transport selection", () => {
 	});
 });
 
+describe("bare port in a saved target is WinBox's (#717)", () => {
+	for (const [via, port] of [
+		["rest-api", 80],
+		["ssh", 22],
+		["native-api", 8728],
+	] as const) {
+		test(`${via} ignores a saved :8291 but honors the caller's port`, () => {
+			const target = "192.0.2.10:8291";
+			expect(resolve("", via, { target }).port).toBe(port);
+			expect(resolve("", via, { host: target }).port).toBe(8291);
+			expect(resolveTarget({ targetInput: target }, NO_ENV, via).port).toBe(
+				8291,
+			);
+			expect(resolve("port=8291", via, { target }).port).toBe(8291);
+		});
+	}
+	test("the rule holds for every number, as WinBox's port can be moved", () => {
+		expect(resolve("", "rest-api", { target: "router:8080" }).port).toBe(80);
+		expect(resolve("", "rest-api", { target: "router:443" }).tls).toBe(false);
+		expect(resolve("", "ssh", { target: "router:2222" }).port).toBe(22);
+	});
+	test("a saved http(s):// address and the service keys name real ports", () => {
+		expect(
+			resolve("", "rest-api", { target: "https://router:8443" }).port,
+		).toBe(8443);
+		expect(
+			resolve("www-ssl-port=7443", "rest-api", { target: "router:8291" }).port,
+		).toBe(7443);
+		expect(
+			resolve("ssh-port=8291", "ssh", { target: "router:8291" }).port,
+		).toBe(8291);
+	});
+});
+
 describe("CDB service port keys: plain vs TLS", () => {
 	test("only the plain key stored → plain on that port", () => {
 		const rest = resolve("www-port=7080", "rest-api");

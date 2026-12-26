@@ -72,6 +72,13 @@ to `@next`; `@latest` stays on 0.1.10.
   `execute` and the other commands sent a CDB record's saved login to the
   configured host when both were set. It is now used only when a call names no
   target. `CENTRS_HOST` in the environment still outranks the target.
+- **Breaking: a bare port in a saved address is WinBox's** (#717). With a CDB
+  record saved as `192.0.2.10:8291`, REST, SSH and SFTP dialed 8291 and could
+  not work. They now ignore the port of every such address, as the native API
+  did, and use the service's own key or default port. If a record's address
+  carries a REST or SSH port, such as `192.0.2.10:8080`, save it as `www-port=`,
+  `www-ssl-port=` or `ssh-port=` instead. An `http(s)://host:port` address, and
+  a port you type in `--host`, `--port` or an unsaved target, still count.
 - A port typed in `--host` or the target outranks the CDB record's port keys and
   a configured `CENTRS_PORT`, which used to win.
 - `retrieve` honors `CENTRS_HOST` and `CENTRS_PORT` from `centrs.env`; it used to
