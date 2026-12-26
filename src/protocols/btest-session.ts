@@ -1144,7 +1144,8 @@ async function udpTxLoop(
 	const { counters } = ctx;
 	let seq = 0;
 	// Bound the initial probe even before a peer sends its first status.
-	let interval = calcSendIntervalMs(counters.txSpeed, ctx.txSize) ?? 1;
+	let interval: number | null =
+		calcSendIntervalMs(counters.txSpeed, ctx.txSize) ?? 1;
 	// A bandwidth test emits a huge number of datagrams, so a fresh allocation per
 	// packet is pure GC pressure. Rotate through a small ring of pre-allocated
 	// buffers instead, writing only the 4-byte BE seq each send. node:dgram must
@@ -1182,7 +1183,7 @@ async function udpTxLoop(
 		counters.addTx(ctx.txSize);
 		if (counters.txSpeedChanged) {
 			counters.txSpeedChanged = false;
-			interval = calcSendIntervalMs(counters.txSpeed, ctx.txSize) ?? 1;
+			interval = calcSendIntervalMs(counters.txSpeed, ctx.txSize);
 		}
 		await pace(interval);
 	}
