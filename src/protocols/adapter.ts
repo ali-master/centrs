@@ -15,7 +15,11 @@
  */
 
 import { assertRestRequestPath } from "../core/menu-path.ts";
-import { assertCapability, probeDeviceVersion } from "../core/preflight.ts";
+import {
+	assertCapability,
+	parseRouterOsVersion,
+	probeDeviceVersion,
+} from "../core/preflight.ts";
 import { mapRouterOsError } from "../core/routeros-errors.ts";
 import { CentrsError } from "../errors.ts";
 import { formatEndpoint } from "./endpoint.ts";
@@ -975,6 +979,9 @@ class NativeApiAdapter implements ProtocolAdapter {
 			) {
 				// A failed diagnostic read must preserve the initial fault.
 				const device = await probeDeviceVersion(this).catch(() => undefined);
+				// A 7.0 prerelease sorts below 7.0 but is not a v6 device.
+				if (!device || parseRouterOsVersion(device.version)?.major !== 6)
+					throw error;
 				assertCapability(
 					{
 						capability: "native-console-validation",
