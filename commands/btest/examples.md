@@ -166,6 +166,11 @@ non-zero `tx_bps` and `rx_bps`, a `lost_packets` column, and non-zero per-interv
 `tx_bytes`/`rx_bytes`. Proves the client drives the same codec the CHR validated in
 examples 1–3, and exercises the streaming CSV path.
 
+For delivery confirmation, replace `--csv` with `--format json`. The client
+reports locally sent bytes in `data.totalTxBytes` and bytes confirmed by the
+server in `data.peerRxBytes`. The CHR client test requires both a positive
+`peerRxBytes` and a positive `totalRxBytes` on 7.25.3 and 7.24.8 (#172).
+
 ### 8. EC-SRP5 handshake, client and server roles
 
 ```bash
