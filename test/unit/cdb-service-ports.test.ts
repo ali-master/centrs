@@ -110,6 +110,34 @@ describe("CDB service port keys: transport selection", () => {
 	});
 });
 
+describe("WinBox port in a saved target (#717)", () => {
+	for (const [via, port] of [
+		["rest-api", 80],
+		["ssh", 22],
+		["native-api", 8728],
+	] as const) {
+		test(`${via} ignores a saved :8291 but honors the caller's port`, () => {
+			const target = "192.0.2.10:8291";
+			expect(resolve("", via, { target }).port).toBe(port);
+			expect(resolve("", via, { host: target }).port).toBe(8291);
+			expect(resolveTarget({ targetInput: target }, NO_ENV, via).port).toBe(
+				8291,
+			);
+			expect(resolve("port=8291", via, { target }).port).toBe(8291);
+		});
+	}
+	test("other saved ports and explicit service settings still work", () => {
+		expect(
+			resolve("", "rest-api", { target: "https://router:8291" }).port,
+		).toBe(443);
+		expect(resolve("", "rest-api", { target: "router:8080" }).port).toBe(8080);
+		expect(resolve("", "ssh", { target: "router:2222" }).port).toBe(2222);
+		expect(
+			resolve("ssh-port=8291", "ssh", { target: "router:8291" }).port,
+		).toBe(8291);
+	});
+});
+
 describe("CDB service port keys: plain vs TLS", () => {
 	test("only the plain key stored → plain on that port", () => {
 		const rest = resolve("www-port=7080", "rest-api");
@@ -317,33 +345,5 @@ describe("CDB service port keys: devices set round trip", () => {
 		} finally {
 			await rm(dir, { recursive: true, force: true });
 		}
-	});
-});
-
-describe("WinBox port in a saved target (#717)", () => {
-	for (const [via, port] of [
-		["rest-api", 80],
-		["ssh", 22],
-		["native-api", 8728],
-	] as const) {
-		test(`${via} ignores a saved :8291 but honors the caller's port`, () => {
-			const target = "192.0.2.10:8291";
-			expect(resolve("", via, { target }).port).toBe(port);
-			expect(resolve("", via, { host: target }).port).toBe(8291);
-			expect(resolveTarget({ targetInput: target }, NO_ENV, via).port).toBe(
-				8291,
-			);
-			expect(resolve("port=8291", via, { target }).port).toBe(8291);
-		});
-	}
-	test("other saved ports and explicit service settings still work", () => {
-		expect(
-			resolve("", "rest-api", { target: "https://router:8291" }).port,
-		).toBe(443);
-		expect(resolve("", "rest-api", { target: "router:8080" }).port).toBe(8080);
-		expect(resolve("", "ssh", { target: "router:2222" }).port).toBe(2222);
-		expect(
-			resolve("ssh-port=8291", "ssh", { target: "router:8291" }).port,
-		).toBe(8291);
 	});
 });
