@@ -319,3 +319,26 @@ describe("CDB service port keys: devices set round trip", () => {
 		}
 	});
 });
+
+describe("legacy CDB port advice (#621)", () => {
+	for (const [via, port, target, key] of [
+		["rest-api", 8080, "router", "www-port"],
+		["rest-api", 8443, "https://router", "www-ssl-port"],
+		["native-api", 8728, "router", "api-port"],
+		["native-api", 8729, "router", "api-ssl-port"],
+		["ssh", 2222, "router", "ssh-port"],
+	] as const) {
+		test(`suggests ${key} only when legacy port wins`, () => {
+			const comment = `port=${port}`;
+			const { tips } = resolve(comment, via, { target });
+			expect(tips?.map((t) => t.code)).toEqual(["tip/legacy-cdb-port"]);
+			expect(tips?.[0]?.fix).toContain(`${key}=${port}`);
+			expect(resolve(comment, via, { target, port }).tips).toBeUndefined();
+			expect(
+				resolve(comment, via, { target, env: { CENTRS_PORT: String(port) } })
+					.tips,
+			).toBeUndefined();
+			expect(resolve(ALL, via, { target }).tips).toBeUndefined();
+		});
+	}
+});

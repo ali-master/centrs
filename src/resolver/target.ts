@@ -17,6 +17,7 @@
  */
 
 import { isIP } from "node:net";
+import { buildTip, type Tip } from "../core/envelope.ts";
 import { CentrsError } from "../errors.ts";
 import type { RouterOsProtocol } from "../protocols/index.ts";
 import { MAC_TELNET_PORT } from "../protocols/mac-telnet.ts";
@@ -54,6 +55,8 @@ export interface TargetResolveInput {
 }
 
 export interface ResolvedTarget {
+	/** Advice for the transport and settings that actually won. */
+	tips?: Tip[];
 	input?: string;
 	host: string;
 	port: number;
@@ -328,6 +331,28 @@ export function resolveTarget(
 		baseUrl = `${scheme}://${formatHostForUrl(parsedUrl.hostname)}:${port}/rest`;
 	}
 
+	const tips: Tip[] = [];
+	if (portSetting && portSetting === cdb?.overrides.port) {
+		const key = isSsh
+			? "ssh-port"
+			: isNative
+				? tls
+					? "api-ssl-port"
+					: "api-port"
+				: via === "rest-api"
+					? tls
+						? "www-ssl-port"
+						: "www-port"
+					: undefined;
+		if (key)
+			tips.push(
+				buildTip(
+					"tip/legacy-cdb-port",
+					`The CDB record's port=${port} applies to every transport.`,
+					`Use ${key}=${port} for this service. Set any other service ports you need before removing port=.`,
+				),
+			);
+	}
 	const portSource = resolvePortSource(
 		portSetting,
 		identitySource,
@@ -355,6 +380,7 @@ export function resolveTarget(
 		source: identitySource,
 		hostSource: identitySource,
 		portSource,
+		...(tips.length ? { tips } : {}),
 		sources,
 	};
 }

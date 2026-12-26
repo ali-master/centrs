@@ -648,7 +648,7 @@ export function buildRetrieveErrorEnvelopeFromResolved(
 		ok: false,
 		error: serializeCentrsError(centrsError),
 		warnings: [...resolved.warnings],
-		tips: [],
+		tips: resolved.target.tips ?? [],
 		meta,
 	};
 }
@@ -888,7 +888,7 @@ export function buildSuccessEnvelope(
 		ok: true,
 		data: result.data,
 		warnings,
-		tips: [],
+		tips: resolved.target.tips ?? [],
 		meta: metaFromResolved(resolved, validation, operation),
 	};
 }
