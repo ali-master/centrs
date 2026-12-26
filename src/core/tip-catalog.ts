@@ -80,7 +80,7 @@ export const tipCatalog = [
 	},
 	{
 		code: "tip/legacy-cdb-port",
-		summary: "The saved port applies to every transport.",
+		summary: "A CDB record saves a port= that names no service.",
 		page: false,
 	},
 	{
