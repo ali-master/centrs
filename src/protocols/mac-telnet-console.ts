@@ -550,6 +550,17 @@ export class MacTelnetConsole {
 			`running over mac-telnet: ${cli}`,
 		);
 		if (PAGER_RE.test(this.buffer)) {
+			// Left redraws a live pager but does nothing at an empty prompt.
+			const before = this.buffer.length;
+			this.session.sendInput(enc.encode(`${ESC}[D`));
+			await this.waitFor(
+				(buffer) =>
+					this.endsWithPrompt(buffer) || PAGER_RE.test(buffer.slice(before)),
+				this.options.commandTimeoutMs,
+				"confirming the RouterOS pager",
+			);
+		}
+		if (PAGER_RE.test(this.buffer)) {
 			this.buffer = "";
 			this.session.sendInput(enc.encode("Q"));
 			await this.waitFor(

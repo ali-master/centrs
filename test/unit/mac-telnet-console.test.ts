@@ -610,7 +610,7 @@ describe("extractCommandOutput — control characters and screen edits (#575 rev
 	});
 });
 
-test("a paged command quits the pager and reports that a write may have run (#677)", async () => {
+function pagerConsole(redraw: boolean) {
 	const cons = new MacTelnetConsole({
 		sink: { send: () => {}, close: () => {} },
 		sourceMac: parseMac("02:00:00:00:00:01"),
@@ -631,16 +631,30 @@ test("a paged command quits the pager and reports that a write may have run (#67
 	inner.session.sendInput = (bytes) => {
 		const input = new TextDecoder().decode(bytes);
 		sent.push(input);
-		reply(
-			input === "Q"
-				? "\r\n[admin@CHR] > "
-				: "0 row\r\n-- [Q quit|D dump|down]\x1b[K\r",
-		);
+		if (input === "Q") reply("\r\n[admin@CHR] > ");
+		else if (input === "\x1b[D" && !redraw)
+			setTimeout(() => reply("\r\n[admin@CHR] > "), 10);
+		else {
+			const echo = sent.length === 1 ? `[admin@CHR] > ${input}\n` : "";
+			reply(`${echo}0 row\r\n-- [Q quit|D dump|down]\x1b[K\r`);
+		}
 	};
+	return { cons, sent };
+}
+
+test("a delayed prompt after a literal pager line preserves output without quitting", async () => {
+	const { cons, sent } = pagerConsole(false);
+	const result = cons.run(":put 1");
+	expect((await result).output).toContain("-- [Q quit|D dump|down]");
+	expect(sent).toEqual([":put 1\r", "\x1b[D"]);
+});
+
+test("a paged command quits the pager and reports that a write may have run (#677)", async () => {
+	const { cons, sent } = pagerConsole(true);
 	const command = "/ip/address/add address=192.0.2.1/32; /interface/print";
 	const error = await cons.run(command).catch((e: unknown) => e);
 	expect(error).toMatchObject({ code: "routeros/mac-telnet-pager" });
-	expect(sent).toEqual([`${command}\r`, "Q"]);
+	expect(sent).toEqual([`${command}\r`, "\x1b[D", "Q"]);
 	const trace = { dispatched: true };
 	expect(sentWriteWarnings(true, error, trace).map((w) => w.code)).toEqual([
 		"transport/write-outcome-unknown",
