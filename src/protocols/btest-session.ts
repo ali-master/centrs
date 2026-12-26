@@ -1561,6 +1561,18 @@ export async function handleBtestServerConnection(
 			: {}),
 	};
 	const negotiated = await serverHandshake(channel, handshakeOptions);
+	// The zero token already tells RouterOS we cannot accept secondary joins.
+	// Report the same refusal locally before counting any data session (#653).
+	if (
+		negotiated.command.protocol === "tcp" &&
+		negotiated.command.tcpConnectionCount > 1
+	) {
+		throw new CentrsError({
+			code: "transport/capability-unsupported",
+			summary: `The btest server cannot accept ${negotiated.command.tcpConnectionCount} TCP connections. Set connection-count=1 on the client.`,
+			remediation: "Run the RouterOS bandwidth test with connection-count=1.",
+		});
+	}
 
 	const counters = new BandwidthCounters();
 	counters.txSpeed = negotiated.command.remoteTxSpeed;
