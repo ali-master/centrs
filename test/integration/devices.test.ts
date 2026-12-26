@@ -2287,6 +2287,7 @@ describe("centrs devices encryption (#558)", () => {
 		];
 		const converted = await runWithCapture(args);
 		expect(converted.exitCode).toBe(0);
+		expect(converted.stdout + converted.stderr).not.toContain("fixture-secret");
 		expect(converted.stdout).toContain(`encrypted ${cdbFile}`);
 		expect(converted.stdout).toContain("records:       1");
 		const backupLine = converted.stdout
@@ -2306,6 +2307,7 @@ describe("centrs devices encryption (#558)", () => {
 		);
 		expect(verified.stdout).toContain("records:       1");
 		expect(verified.stdout).not.toContain("backup:        ");
+		expect(verified.stdout + verified.stderr).not.toContain("fixture-secret");
 		expect(verified.stderr).toContain("warning [cdb/plaintext-backups]:");
 	});
 	test.skipIf(process.platform === "win32")(

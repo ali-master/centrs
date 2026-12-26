@@ -929,9 +929,8 @@ export async function runDevicesCli(args: readonly string[]): Promise<number> {
 				parsed.subcommand === "init"
 					? await initCdb({ ...options, encrypt: parsed.encrypt })
 					: await encryptCdb({ ...options, skipBackup: parsed.noBackup });
-			const format = parsed.format ?? "text";
-			console.log(renderDevicesEnvelope(envelope, format));
-			if (format === "text") printTextNotes(envelope);
+			console.log(renderDevicesEnvelope(envelope, parsed.format ?? "text"));
+			if ((parsed.format ?? "text") === "text") printTextNotes(envelope);
 			return 0;
 		}
 		const loadOptions = {
