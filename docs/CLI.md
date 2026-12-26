@@ -387,7 +387,7 @@ Usage: centrs btest <client <router>|server> [flags]
 | Flag | Value | Description |
 | ---- | ----- | ----------- |
 | `--protocol` | &lt;udp\|tcp&gt; | (client) Transport. Default udp. |
-| `--direction` | &lt;receive\|transmit\|both&gt; | (client) Test direction. Default receive. |
+| `--direction` | &lt;receive\|rx\|transmit\|tx\|both&gt; | (client) rx means receive (default), tx means transmit. |
 | `--duration` | `<dur>` | Bound the run (e.g. 15s). Omit for open-ended (Ctrl-C). |
 | `--interval` | `<dur>` | Report cadence (20ms..5s). Default 1s. |
 | `--connection-count` | `<n>` | (client, TCP only) Parallel TCP data connections (1..255). |
