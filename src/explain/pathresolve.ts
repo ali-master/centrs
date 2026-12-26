@@ -104,6 +104,7 @@
 import { type ScopeBlock, scopeBlocksIn } from "./blocks.ts";
 import { commandVerbIndex } from "./catalog.ts";
 import { breaksLine, escapedSpaceLength } from "./code-scan.ts";
+import { analyzeCoordinates } from "./coordinates.ts";
 import {
 	type Defect,
 	isPositionalFact,
@@ -498,9 +499,7 @@ export interface Resolution {
 	/** Feature class, for per-class reporting. */
 	klass: string;
 	/**
-	 * The `[…]` in DOCUMENT analyzed-byte space, closing bracket included. Widens
-	 * to the enclosing statement where interior offsets cannot be mapped — see
-	 * `Loc`.
+	 * The `[…]` in DOCUMENT analyzed-byte space, closing bracket included.
 	 */
 	span: Span;
 	/**
@@ -514,8 +513,7 @@ export interface Resolution {
 	 * `span.start + 1` therefore read one byte early on every interpolated
 	 * substitution and, finding the text did not match, silently dropped the
 	 * resolution — which is how a `$[…]` inside a string lost its path tokens to
-	 * the string fill (#325). Widens with `span` when interior offsets cannot be
-	 * mapped, so a consumer must still check the slice against `inner`.
+	 * the string fill (#325).
 	 */
 	innerSpan: Span;
 	/**
@@ -524,7 +522,7 @@ export interface Resolution {
 	 * when nothing separates.
 	 */
 	command: Span;
-	/** Where {@link command} sits in document bytes; widens as `innerSpan` does. */
+	/** Where {@link command} sits in document bytes. */
 	commandSpan: Span;
 }
 
@@ -613,35 +611,38 @@ export interface Span {
 	end: number;
 }
 
-/**
- * Where the text a walker is scanning sits in the DOCUMENT.
- *
- * `base` is the document analyzed-byte offset that index 0 of that text maps to,
- * or -1 when the mapping is unavailable. It goes to -1 for exactly one reason:
- * a statement's `text` is the ORIGINAL substring (UTF-16 code units), so an
- * index into it is an analyzed-byte offset only while the statement is pure
- * ASCII. Once -1 it stays -1 for everything nested inside.
- *
- * The check for that is a length comparison, and it is exact rather than a
- * heuristic: every non-ASCII code point has a UTF-8 length strictly greater than
- * its UTF-16 length (2>1, 3>1, 4>2), so the two lengths agree if and only if
- * every character is ASCII.
- *
- * `fallback` is the enclosing statement's span, used when `base` is -1. Widening
- * a defect to its statement is the fail-closed choice in the Q14 sense: a region
- * that is too WIDE still points the reader at real text, while one computed from
- * a mismatched index space points confidently at the wrong byte.
- */
+/** The document byte offset of the scanned text and its enclosing statement. */
 interface Loc {
 	base: number;
 	fallback: Span;
+	/** Absolute bytes indexed by UTF-16 boundary, omitted for ASCII. */
+	bytes?: Uint32Array;
 }
 
-/** A `[start, end)` of the scanned text, in document space. */
+function statementLoc(text: string, span: Span): Loc {
+	const loc: Loc = { base: span.start, fallback: span };
+	if (span.end - span.start !== text.length) {
+		// Nested brackets visit boundaries out of order. Map once per statement
+		// rather than encoding a prefix for every bracket (#693).
+		const bytes = new Uint32Array(text.length + 1);
+		for (const run of analyzeCoordinates(text).runs) {
+			bytes.fill(
+				span.start + run.byteStart,
+				run.utf16Start,
+				run.utf16Start + run.utf16Len,
+			);
+		}
+		bytes[text.length] = span.end;
+		loc.bytes = bytes;
+	}
+	return loc;
+}
+
 function spanIn(loc: Loc, start: number, end: number): Span {
-	return loc.base < 0
-		? { start: loc.fallback.start, end: loc.fallback.end }
-		: { start: loc.base + start, end: loc.base + end };
+	return {
+		start: loc.bytes?.[start] ?? loc.base + start,
+		end: loc.bytes?.[end] ?? loc.base + end,
+	};
 }
 
 /**
@@ -659,22 +660,10 @@ function regionIn(loc: Loc, start: number, end: number): Span {
 
 /** Move `loc` to a nested text beginning at index `start` of the current one. */
 function nest(loc: Loc, start: number, fallback: Span): Loc {
-	return { base: loc.base < 0 ? -1 : loc.base + start, fallback };
-}
-
-/** Carry `defects` (offsets into the scanned text) into document space. */
-function attribute(defects: readonly Defect[], loc: Loc): Defect[] {
-	if (loc.base >= 0) return rebaseDefects(defects, loc.base);
-	return defects.map((d) =>
-		d.detail === undefined
-			? { code: d.code, start: loc.fallback.start, end: loc.fallback.end }
-			: {
-					code: d.code,
-					start: loc.fallback.start,
-					end: loc.fallback.end,
-					detail: d.detail,
-				},
-	);
+	const base = loc.bytes?.[start] ?? loc.base + start;
+	return loc.bytes
+		? { base, fallback, bytes: loc.bytes.subarray(start) }
+		: { base, fallback };
 }
 
 /** One statement to walk, already located in document space. */
@@ -703,18 +692,12 @@ function locate(
 	parent: MaskedRange | null,
 ): { units: Located[]; defects: Defect[] } {
 	const units = segmented.segments.map((s) => {
-		const span = spanIn(loc, s.start, s.end);
-		// `s.start`/`s.end` are analyzed bytes of THIS text; `s.text` is the
-		// original substring. Interior indices into `s.text` are analyzed-byte
-		// offsets only when the two lengths agree (see `Loc`).
-		const asciiOnly = s.end - s.start === s.text.length;
+		// Segmentation already returns bytes, including inside a nested scope.
+		const span = { start: loc.base + s.start, end: loc.base + s.end };
 		return {
 			text: s.text,
 			span,
-			loc:
-				loc.base < 0 || !asciiOnly
-					? { base: -1, fallback: span }
-					: { base: loc.base + s.start, fallback: span },
+			loc: statementLoc(s.text, span),
 			// A statement is a range of its parent whenever the parent offered one
 			// AND the text just segmented was pure ASCII — the only case in which
 			// `s.start`/`s.end`, which are analyzed BYTES, are also JS string
@@ -736,7 +719,7 @@ function locate(
 	// leading within the body — contradicting `coordinateDefects`' own contract.
 	// The entry points seed these once from the root `SegmentResult`.
 	const structural = segmented.defects.filter((d) => !isPositionalFact(d.code));
-	return { units, defects: attribute(structural, loc) };
+	return { units, defects: rebaseDefects(structural, loc.base) };
 }
 
 /**

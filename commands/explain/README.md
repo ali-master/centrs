@@ -2135,8 +2135,8 @@ And the grounded complement — asked, and refused:
   `corpus` by `bun run explain:token-census:readme` and gated against it by
   `bun run explain:token-census:readme:check`; the fixture itself is gated
   against a fresh corpus run by `bun run explain:token-census:check`. Of
-  1,426,731 analyzed bytes, 1,022,794 are classified (71.69%), the remaining
-  403,937 are `unclassified`. The census emits 241,363 tokens (avg 254.6 per
+  1,426,731 analyzed bytes, 1,023,256 are classified (71.72%), the remaining
+  403,475 are `unclassified`. The census emits 241,607 tokens (avg 254.9 per
   script). Every byte belongs to exactly one token — sorted by `start`, no
   gaps, no overlaps, `join(slice) === input` — and the `class` field is the
   vocabulary #264 B5 settled. Each B2 fill should move the classified
