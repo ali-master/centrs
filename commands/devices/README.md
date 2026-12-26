@@ -167,7 +167,8 @@ Rules:
   chooses the transport (no `via`, no port from the caller, no `http(s)://`
   target), a record that has any of the four REST and native keys supplies each
   transport's own endpoint, so its `port=` is ignored and native-api can still
-  fall back to rest-api. With no `via`, an `http(s)://` target means rest-api on the
+  fall back to rest-api. One with `www-ssl-port=` and neither native key means
+  rest-api over https, with no fallback. With no `via`, an `http(s)://` target means rest-api on the
   matching `www-port=`/`www-ssl-port=`, else `port=`. `meta.settings.port` names
   the key that won (e.g. `record:3:www-ssl-port`).
 - Unknown keys → `cdb/unknown-option` warning. The call still succeeds.

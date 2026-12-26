@@ -53,10 +53,13 @@ to `@next`; `@latest` stays on 0.1.10.
     `www-ssl-port=`. The error's remediation says so.
   - A user whose group has `rest-api` but not `api` gets
     `transport/auth-failed` by default; pin `via=rest-api` for that login.
-  - **A record with `www-ssl-port=` and no `api-ssl-port=` or `via=`** used HTTPS
-    for `retrieve` and `api`. They now log in to the plaintext API service
-    (8728, or `api-port=`) first, as `execute` did. To keep the login encrypted,
-    set `via=rest-api` or `api-ssl-port=`.
+  - **A record with `www-ssl-port=` and no `api-port=`, `api-ssl-port=` or
+    `via=`** means REST over HTTPS, with no fallback, so its login is never sent
+    to the plaintext API service. `execute` used the native API for such a
+    record and now uses HTTPS too. A record that also has `api-port=` logs in to
+    that plaintext port first; to keep it encrypted, set `via=rest-api` or
+    `api-ssl-port=`. `--follow`, `--stream` and `/listen` exist only on the
+    native API and still use it.
   - `via` from any tier (flag, `CENTRS_VIA`, `centrs.env`, CDB `via=`) is a pin
     and never falls back.
   - Fan-out runs 4 targets at a time by default, not 8, unless every target uses

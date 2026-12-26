@@ -520,7 +520,10 @@ Rules:
      It names one service, so there is no fallback. The CDB's per-service keys
      (`api-port=`, `www-port=`, …) are not a given port. One typed in the target
      or `--host` outranks the CDB's and config's.
-  6. Otherwise native-api, with rest-api as its fallback.
+  6. A CDB record with `www-ssl-port=` and neither `api-port=` nor
+     `api-ssl-port=` is rest-api over https, with no fallback: a login saved for
+     an encrypted service is not tried on the plaintext API first.
+  7. Otherwise native-api, with rest-api as its fallback.
 - **When native-api falls back to rest-api.** Only when RouterOS never answered:
   the connection was refused, the host or network was unreachable, the
   TCP/TLS connect timed out, or the connection closed before the first reply

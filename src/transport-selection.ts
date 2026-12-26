@@ -89,8 +89,8 @@ export interface TransportSelection {
 
 /**
  * Pick the transport. A `via` from any tier is a pin. Otherwise the target and
- * a given port decide, and native-api is the default. Only that last case, with
- * no port given, may fall back.
+ * a given port decide, then a record that saves only an HTTPS port, and
+ * native-api is the default. Only that last case may fall back.
  */
 export function selectTransport(input: {
 	request: TransportRequest;
@@ -144,7 +144,10 @@ export function selectTransport(input: {
 
 	const port = givenPort(input, mac ? undefined : candidate);
 	if (port === undefined) {
-		return implied("native-api", "via", { fallback: true });
+		// Never send a login in plaintext to a router saved with only HTTPS.
+		return namesOnlyHttps(cdb)
+			? implied("rest-api", "via:www-ssl-port")
+			: implied("native-api", "via", { fallback: true });
 	}
 	// resolveTarget reads the same setting and reports it, for that target only:
 	// a fan-out selects before it knows its members, and one may override it.
@@ -201,6 +204,16 @@ export function fanoutPinnedTransport(
 	return via.source.kind === "explicit" || via.source.kind === "env"
 		? via.value
 		: "native-api";
+}
+
+/** Whether a record saves REST over TLS and says nothing about the native API. */
+function namesOnlyHttps(cdb: CdbResolution | undefined): boolean {
+	const ports = cdb?.overrides.servicePorts;
+	return (
+		ports?.["www-ssl-port"] !== undefined &&
+		ports["api-port"] === undefined &&
+		ports["api-ssl-port"] === undefined
+	);
 }
 
 /** Whether a record names a port per service, which outranks its legacy `port=`. */

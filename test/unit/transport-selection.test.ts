@@ -163,7 +163,8 @@ describe("selectTransport", () => {
 			"api-port=9000",
 			"api-ssl-port=9000",
 			"www-port=9000",
-			"www-ssl-port=9000",
+			"api-port=9001 www-ssl-port=9000",
+			"api-ssl-port=9001 www-ssl-port=9000",
 			// The per-service key outranks the legacy one it replaces.
 			"port=9001 www-port=9000",
 		]) {
@@ -178,6 +179,34 @@ describe("selectTransport", () => {
 				{ cdb: await cdbResolution("port=9001 ssh-port=2222") },
 			),
 		).toMatchObject({ fallback: false, unknownPort: 9001 });
+	});
+
+	test("a record that saves only an HTTPS port stays on HTTPS", async () => {
+		for (const comment of [
+			"www-ssl-port=9443",
+			"www-port=9080 www-ssl-port=9443",
+			"port=9001 www-ssl-port=9443",
+			"ssh-port=2222 www-ssl-port=9443",
+		]) {
+			const cdb = await cdbResolution(comment);
+			const request = { targetInput: TARGET };
+			for (const macTelnet of [false, true]) {
+				expect(select(request, { cdb, macTelnet })).toEqual({
+					via: {
+						value: "rest-api",
+						source: { kind: "default", key: "via:www-ssl-port" },
+					},
+					fallback: false,
+				});
+			}
+			// The caller's own choice still wins.
+			expect(select({ ...request, via: "native-api" }, { cdb }).via.value).toBe(
+				"native-api",
+			);
+			expect(select({ ...request, port: 8728 }, { cdb }).via.value).toBe(
+				"native-api",
+			);
+		}
 	});
 
 	test("a port typed in --host outranks the record's and the configured one", async () => {
@@ -333,7 +362,7 @@ describe("resolveTransport", () => {
 	test("a plaintext native endpoint may fall back to REST over TLS", async () => {
 		const resolved = await resolve(
 			{ targetInput: "192.0.2.1" },
-			{ comment: "www-ssl-port=9443" },
+			{ comment: "api-port=9728 www-ssl-port=9443" },
 		);
 		expect(resolved.target.tls).toBe(false);
 		expect(fallbackUrl(resolved)).toBe("https://192.0.2.1:9443/rest");

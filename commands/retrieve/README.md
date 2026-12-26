@@ -48,8 +48,8 @@ duplicate that table. Behavior notes the generated reference cannot carry:
   structured envelope the default. `--format yaml` renders the same envelope.
 - The transport is native-api by default, falling back to rest-api only when the
   API service never answered (constitution: Protocol selection). An `http(s)://`
-  target means rest-api, and a `via` from any tier is a pin that never falls
-  back.
+  target means rest-api, and so does a CDB record with `www-ssl-port=` and no
+  native port key. A `via` from any tier is a pin that never falls back.
 - `--port`: native-api defaults to 8728; `--port 8729` selects TLS `api-ssl`.
   With no `via`, 80 and 443 mean rest-api and any other port means native-api,
   with no fallback. REST on another port needs `--via rest-api`, an `http(s)://`

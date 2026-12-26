@@ -90,7 +90,8 @@ the generated reference cannot carry:
   Protocol selection). A port with no `via` means rest-api for 80 and 443 and
   native-api otherwise, with no fallback; REST on another port needs
   `--via rest-api`, an `http(s)://` target or `www-port=`/`www-ssl-port=` in the
-  CDB. A write goes out on one transport, once.
+  CDB. A record with `www-ssl-port=` and no native port key means rest-api over
+  https. A write goes out on one transport, once.
 - `--via rest-api --stream` errors `transport/capability-unsupported`
   (REST's 60 s cap cannot follow).
 - `--format ndjson` prints every envelope as one compact line, one-shot or
