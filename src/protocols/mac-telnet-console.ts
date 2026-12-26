@@ -562,6 +562,8 @@ export class MacTelnetConsole {
 				summary:
 					"RouterOS opened the pager. The console discarded the partial output.",
 				remediation: "Use print without-paging to request the full result.",
+				// The command ran up to the pager, so a write before it has applied.
+				context: { via: "mac-telnet", partialRunPossible: true },
 			});
 		}
 		const raw = this.buffer;
