@@ -848,6 +848,7 @@ function pace(ms: number | null): Promise<void> {
 // ── Data engines ──────────────────────────────────────────────────────────────
 
 interface RunContext {
+	peerRxBytes?: number;
 	channel: BtestControlChannel;
 	udp?: BtestUdpSocket;
 	command: BtestCommand;
@@ -1142,7 +1143,9 @@ async function udpTxLoop(
 	const udp = ctx.udp as BtestUdpSocket;
 	const { counters } = ctx;
 	let seq = 0;
-	let interval = calcSendIntervalMs(counters.txSpeed, ctx.txSize);
+	// Bound the initial probe even before a peer sends its first status.
+	let interval: number | null =
+		calcSendIntervalMs(counters.txSpeed, ctx.txSize) ?? 1;
 	// A bandwidth test emits a huge number of datagrams, so a fresh allocation per
 	// packet is pure GC pressure. Keep two batches of buffers: a slot is
 	// never rewritten until the previous batch has yielded to node:dgram.
@@ -1224,6 +1227,15 @@ async function udpStatusExchange(
 ): Promise<void> {
 	const { counters } = ctx;
 
+	// RouterOS probes at about 20 packets/s after empty feedback (#172).
+	// A silent peer must not leave the sender at its previous rate forever.
+	const probeBps = ctx.txSize * 8 * 20;
+	let lastFeedback = performance.now();
+	const setRate = (bps: number) => {
+		counters.txSpeed = ctx.txSpeed > 0 ? Math.min(ctx.txSpeed, bps) : bps;
+		counters.txSpeedChanged = true;
+	};
+
 	const reader = (async () => {
 		while (counters.running) {
 			const frame = await readExactOrStop(ctx, BTEST_STATUS_MSG_SIZE);
@@ -1234,9 +1246,14 @@ async function udpStatusExchange(
 			if (frame[0] !== BTEST_STATUS_MSG_TYPE) continue;
 			const status = decodeStatus(frame);
 			counters.remoteCpu = status.cpuLoad;
-			if (status.bytesReceived > 0 && dirs.shouldTx) {
-				counters.txSpeed = speedFeedbackBps(status.bytesReceived);
-				counters.txSpeedChanged = true;
+			if (dirs.shouldTx) {
+				lastFeedback = performance.now();
+				setRate(
+					status.bytesReceived > 0
+						? speedFeedbackBps(status.bytesReceived)
+						: probeBps,
+				);
+				ctx.peerRxBytes = (ctx.peerRxBytes ?? 0) + status.bytesReceived;
 			}
 		}
 	})();
@@ -1245,6 +1262,12 @@ async function udpStatusExchange(
 	while (counters.running) {
 		await sleep(ctx.statusIntervalMs);
 		if (!counters.running) break;
+		if (
+			dirs.shouldTx &&
+			performance.now() - lastFeedback >= 2 * ctx.statusIntervalMs
+		) {
+			setRate(probeBps);
+		}
 		seq += 1;
 		const rx = counters.swapRx();
 		const tx = counters.swapTx();
@@ -1310,6 +1333,8 @@ export interface BtestClientSessionOptions {
 }
 
 export interface BtestRunSummary {
+	/** Bytes acknowledged in UDP status frames, distinct from locally sent bytes. */
+	peerRxBytes?: number;
 	protocol: BtestProtocol;
 	direction: BtestDirection;
 	authKind: BtestAuthKind;
@@ -1508,6 +1533,8 @@ export async function runBtestClientSession(
 		stopReason,
 		activeConnections: 1 + secondaryChannels.length,
 	};
+	if (options.protocol === "udp" && dirs.shouldTx)
+		summary.peerRxBytes = ctx.peerRxBytes ?? 0;
 	if (negotiated.username !== undefined) summary.username = negotiated.username;
 	if (negotiated.serverUdpPort !== undefined)
 		summary.serverUdpPort = negotiated.serverUdpPort;
