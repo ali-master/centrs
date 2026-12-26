@@ -1144,15 +1144,10 @@ async function udpTxLoop(
 	let seq = 0;
 	let interval = calcSendIntervalMs(counters.txSpeed, ctx.txSize);
 	// A bandwidth test emits a huge number of datagrams, so a fresh allocation per
-	// packet is pure GC pressure. Rotate through a small ring of pre-allocated
-	// buffers instead, writing only the 4-byte BE seq each send. node:dgram must
-	// not see a buffer mutated while an earlier send is still queued, but pace()
-	// yields the event loop every iteration (sleep, or setImmediate when
-	// unlimited), so a slot's prior send has flushed long before we cycle back to
-	// it. The first allocation also runs encodeUdpPacket's size guard (≥ 4 bytes).
-	// Keep 8 slots so each buffer is only reused after multiple pace() yields;
-	// this gives node:dgram ample time to flush queued sends before a slot cycles.
-	const RING = 8;
+	// packet is pure GC pressure. Keep two batches of buffers: a slot is
+	// never rewritten until the previous batch has yielded to node:dgram.
+	const maxBatch = 4;
+	const RING = maxBatch * 2;
 	const ring = Array.from({ length: RING }, (_, i) => {
 		const buf =
 			i === 0
@@ -1164,6 +1159,7 @@ async function udpTxLoop(
 			view: new DataView(buf.buffer, buf.byteOffset, buf.byteLength),
 		};
 	});
+	let credit = 0;
 	let slot = 0;
 	while (counters.running) {
 		const cell = ring[slot] as (typeof ring)[number];
@@ -1180,7 +1176,22 @@ async function udpTxLoop(
 		counters.addTx(ctx.txSize);
 		if (counters.txSpeedChanged) {
 			counters.txSpeedChanged = false;
+			credit = 0;
 			interval = calcSendIntervalMs(counters.txSpeed, ctx.txSize);
+		}
+		// Sub-millisecond sleeps round to a timer tick. Spend elapsed time
+		// as packet credit, carrying fractions but never a backlog (#652).
+		if (interval !== null && interval < 1 && ctx.txSpeed === 0) {
+			if (credit >= 1) {
+				credit--;
+				continue;
+			}
+			const lastTick = performance.now();
+			await sleep(1);
+			credit =
+				Math.min(maxBatch, credit + (performance.now() - lastTick) / interval) -
+				1;
+			continue;
 		}
 		await pace(interval);
 	}

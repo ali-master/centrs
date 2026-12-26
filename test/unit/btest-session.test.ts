@@ -15,6 +15,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { type AddressInfo, connect, createServer } from "node:net";
+import * as wire from "../../src/protocols/btest.ts";
 import {
 	applyEmbeddedStatus,
 	BandwidthCounters,
@@ -533,6 +534,44 @@ describe("btest loopback data engine", () => {
 		expect(err).toBeInstanceOf(Error);
 		expect(err.code).toBe("transport/connection-refused");
 	});
+});
+
+test("positive UDP feedback can pace more than one packet per millisecond (#652)", async () => {
+	const pair = await connectedPair();
+	let packets = 0;
+	try {
+		const handshake = serverHandshake(pair.server, { authenticate: false });
+		const session = runBtestClientSession({
+			host: "127.0.0.1",
+			protocol: "udp",
+			direction: "transmit",
+			txSize: 1000,
+			durationMs: 650,
+			statusIntervalMs: 1000,
+			connect: async () => pair.client,
+			createUdpSocket: () => ({
+				bind: async (port) => port,
+				connect: async () => {},
+				close() {},
+				onMessage() {},
+				send() {
+					packets++;
+				},
+			}),
+		});
+		await handshake;
+		await pair.server.write(wire.encodeStatus(1, 4_000_000, 0));
+		await Bun.sleep(100);
+		const start = performance.now();
+		const before = packets;
+		await Bun.sleep(350);
+		const rate = ((packets - before) * 1000) / (performance.now() - start);
+		await session;
+		expect(rate).toBeGreaterThan(1200);
+		expect(rate).toBeLessThanOrEqual(6500);
+	} finally {
+		pair.close();
+	}
 });
 
 describe("btest TCP multi-connection fan-out (client, #87)", () => {
