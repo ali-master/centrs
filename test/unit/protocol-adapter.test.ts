@@ -586,11 +586,7 @@ describe("native API validation on RouterOS 6 (#386)", () => {
 						try {
 							if (inspect) await adapter.inspect("child", "system,identity");
 							else
-								await validateRouterOsScript(
-									"/system/identity/print",
-									adapter,
-									"native-api",
-								);
+								await validateRouterOsScript("/system/identity/print", adapter);
 						} catch (error) {
 							return error as CentrsError;
 						}
