@@ -221,6 +221,7 @@ export async function execute(
 export async function executeEnvelope(
 	request: ExecuteRequest,
 	env: Record<string, string | undefined> = Bun.env,
+	cdbResolution?: CdbResolution,
 ): Promise<ExecuteEnvelope> {
 	let resolved: ResolvedExecuteRequest | undefined;
 	// The gate finishes inside `runResolvedExecute`, but the error envelope is
@@ -229,7 +230,7 @@ export async function executeEnvelope(
 	// reconstructed `result: "failed"` that erased the real outcome.
 	const trace: ValidationTrace = {};
 	try {
-		resolved = await resolveExecuteRequest(request, env);
+		resolved = await resolveExecuteRequest(request, env, { cdbResolution });
 		resolved = await withCmrFleetScope(resolved);
 		await assertWriteConfirmed(request, resolved);
 		return await runResolvedExecute(resolved, trace);
@@ -256,11 +257,16 @@ export async function executeEnvelope(
 export async function validateExecuteEnvelope(
 	request: ExecuteRequest,
 	env: Record<string, string | undefined> = Bun.env,
+	cdbResolution?: CdbResolution,
 ): Promise<ExecuteEnvelope> {
 	let resolved: ResolvedExecuteRequest | undefined;
 	const trace: ValidationTrace = {};
 	try {
-		resolved = await resolveExecuteRequest({ ...request, validate: true }, env);
+		resolved = await resolveExecuteRequest(
+			{ ...request, validate: true },
+			env,
+			{ cdbResolution },
+		);
 		const backend = createProtocolAdapter({
 			protocol: resolved.via.value,
 			host: resolved.target.host,

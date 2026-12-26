@@ -357,6 +357,8 @@ export interface RetrieveReadPlan {
 }
 
 export interface RetrieveOptions {
+	/** Authorized record from the MCP allowlist snapshot. */
+	cdbResolution?: CdbResolution;
 	/**
 	 * Called once resolution succeeds, before any connection. A caller that
 	 * catches the later throw uses it to keep the resolved target, via and
@@ -404,7 +406,11 @@ export async function retrieve(
 			context: { capability: "sample" },
 		});
 	}
-	const resolved = await resolveRetrieveRequest(request, env);
+	const resolved = await resolveRetrieveRequest(
+		request,
+		env,
+		options.cdbResolution,
+	);
 	options.onResolved?.(resolved);
 	return runResolvedRetrieve(resolved, options.trace);
 }
@@ -1367,6 +1373,7 @@ export function resolveRetrieveGlobalContext(
 export async function resolveRetrieveRequest(
 	request: RetrieveRequest,
 	env: Record<string, string | undefined>,
+	registered?: CdbResolution,
 ): Promise<ResolvedRetrieveRequest> {
 	const attributeSelections = validateRetrieveRequestShape(request);
 	const config = await loadEnvFileDefaults(env);
@@ -1387,17 +1394,19 @@ export async function resolveRetrieveRequest(
 		);
 	}
 
-	const cdbResolution = await resolveCdb(
-		{
-			targetInput: request.targetInput,
-			cdbFile: request.cdbFile,
-			cdbPassword: request.cdbPassword,
-			cdbPasswordFile: request.cdbPasswordFile,
-			match: request.match,
-		},
-		env,
-		config,
-	);
+	const cdbResolution =
+		registered ??
+		(await resolveCdb(
+			{
+				targetInput: request.targetInput,
+				cdbFile: request.cdbFile,
+				cdbPassword: request.cdbPassword,
+				cdbPasswordFile: request.cdbPasswordFile,
+				match: request.match,
+			},
+			env,
+			config,
+		));
 
 	const macResolution = await resolveMacForRetrieve(
 		request,
