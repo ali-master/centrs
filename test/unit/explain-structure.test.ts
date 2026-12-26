@@ -20,8 +20,7 @@ function checkOwnership(input: string): void {
 	);
 	expect(ids.size).toBe(statements.length);
 	expect(result.structure.statementCount).toBe(statements.length);
-	// Unicode can widen a descendant's span to its parent's. Such spans cannot
-	// distinguish siblings; compare containment only where source text agrees.
+	// Compare containment where the byte span agrees with the source text.
 	const precise = new Set(
 		statements
 			.filter(
@@ -152,7 +151,7 @@ test("menu containers retain their existing published statements without invente
 	checkOwnership(input);
 });
 
-test("Unicode-widened sibling spans retain traversal ownership instead of becoming a chain", () => {
+test("Unicode siblings have distinct byte spans and retain traversal ownership", () => {
 	const input =
 		':if (true) do={ :put "é"; :put [/system/resource/get uptime] }; :put 3';
 	const { structure } = explainCommand(input);
@@ -162,7 +161,8 @@ test("Unicode-widened sibling spans retain traversal ownership instead of becomi
 		"s0",
 		undefined,
 	]);
-	expect(structure.statements[1]?.span).toEqual(structure.statements[2]?.span);
+	expect(structure.statements[1]?.span).toEqual({ start: 16, end: 25 });
+	expect(structure.statements[2]?.span).toEqual({ start: 27, end: 61 });
 	expect(structure.statements.map((s) => s.block)).toEqual([
 		undefined,
 		0,
@@ -498,8 +498,6 @@ test("write analysis reads the same masked `$[…]` body (#680)", () => {
 });
 
 test("a parenthesized expression keeps its own warning on a non-ASCII line (#680)", () => {
-	// Display spans widen to the statement here (#693); the duplicate check is
-	// by source, so the expression is not mistaken for its bracket.
 	for (const input of ['( "é" . [bad] )', '( "e" . [bad] )']) {
 		const messages = explainCommand(input)
 			.diagnostics.filter((d) => d.severity === "warning")
@@ -685,4 +683,26 @@ test("bare root navigation `[/]` has no command head (#680)", () => {
 	expect(explainCommand(":put [/ip/address \\\n]").diagnostics).toEqual([]);
 	// Anything after the `/` is still read.
 	expect(explainCommand(":put [/ $x]").verdict).toBe("warn");
+});
+
+test("bracket warnings and subcommands identify the same UTF-8 bytes (#693)", () => {
+	for (const input of [
+		':put ("é" . [bad1] . [bad2])',
+		"\uFEFF:put ([bad1] . [bad2])",
+		':if (true) do={ :put ("🚀" . [bad1] . [bad2]) }',
+	]) {
+		const bytes = Buffer.from(input);
+		const slice = ({ start, end }: { start: number; end: number }) =>
+			bytes.subarray(start, end).toString();
+		const result = explainCommand(input);
+		expect(result.structure.subcommands.map((s) => slice(s.span))).toEqual([
+			"[bad1]",
+			"[bad2]",
+		]);
+		expect(
+			result.diagnostics
+				.filter((d) => d.message === "bare-word head is not a known verb")
+				.map((d) => slice(d.span)),
+		).toEqual(["[bad1]", "[bad2]"]);
+	}
 });
