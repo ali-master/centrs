@@ -600,19 +600,29 @@ describe("native API validation on RouterOS 6 (#386)", () => {
 			},
 		);
 	}
-	test("keeps the original trap on v7 or when the version read fails", async () => {
+	test("preserves native faults on v7 including 7.0 prereleases and on failed probes", async () => {
 		for (const probe of [
+			[["!re", "=version=7.0beta8"], ["!done"]],
+			[["!re", "=version=7.0rc7"], ["!done"]],
+			[["!re", "=version=7.0"], ["!done"]],
 			[["!re", "=version=7.25.3"], ["!done"]],
 			[["!trap", "=message=not enough permissions"], ["!done"]],
 		]) {
-			const { result } = await captureNative(
-				[[["!trap", "=message=unknown parameter"], ["!done"]], probe],
-				(adapter) =>
-					adapter
-						.execute({ path: "", command: "", script: ":put 1" })
-						.catch((e: CentrsError) => e.code),
-			);
-			expect(result).toBe("routeros/api-trap");
+			for (const inspect of [true, false]) {
+				const message = inspect ? "no such command" : "unknown parameter";
+				const { result } = await captureNative(
+					[[["!trap", `=message=${message}`], ["!done"]], probe],
+					async (adapter) => {
+						const op = inspect
+							? adapter.inspect("child", "system,identity")
+							: adapter.execute({ path: "", command: "", script: ":put 1" });
+						return op.catch((e: CentrsError) => e.code);
+					},
+				);
+				expect(result).toBe(
+					inspect ? "routeros/unknown-path" : "routeros/api-trap",
+				);
+			}
 		}
 	});
 });
