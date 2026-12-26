@@ -163,10 +163,12 @@ Rules:
   both are given, `--port` wins, because it travels with `--via` (#622). One
   exception: native API ignores the port of a target that matched a CDB
   record, because a record's `host:port` is often its WinBox port. An invalid
-  value warns `cdb/invalid-option` and counts as absent. With no `via`, a record
-  that has any of the four REST and native keys supplies each transport's own
-  endpoint, so its `port=` is ignored and native-api can still fall back to
-  rest-api. `meta.settings.port` names
+  value warns `cdb/invalid-option` and counts as absent. When nothing else
+  chooses the transport (no `via`, no port from the caller, no `http(s)://`
+  target), a record that has any of the four REST and native keys supplies each
+  transport's own endpoint, so its `port=` is ignored and native-api can still
+  fall back to rest-api. With no `via`, an `http(s)://` target means rest-api on the
+  matching `www-port=`/`www-ssl-port=`, else `port=`. `meta.settings.port` names
   the key that won (e.g. `record:3:www-ssl-port`).
 - Unknown keys → `cdb/unknown-option` warning. The call still succeeds.
 - Tokens are shell-word tokenized. Values with spaces require double quotes

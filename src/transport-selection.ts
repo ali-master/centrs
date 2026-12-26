@@ -146,6 +146,9 @@ export function selectTransport(input: {
 	if (port === undefined) {
 		return implied("native-api", "via", { fallback: true });
 	}
+	// resolveTarget reads the same setting and reports it, for that target only:
+	// a fan-out selects before it knows its members, and one may override it.
+	if (port === "invalid") return implied("native-api", "via");
 	if (port === 80 || port === 443) return implied("rest-api", "via:port");
 	return implied("native-api", "via", {
 		unknownPort:
@@ -224,17 +227,22 @@ function givenPort(
 		cdb?: CdbResolution;
 	},
 	candidate: string | undefined,
-): number | undefined {
+): number | "invalid" | undefined {
 	const { request, env, cdb, config = {} } = input;
-	const setting = (commentKv?: ResolvedSetting<number>, file: Env = {}) =>
-		resolveOptionalIntegerSetting(
-			request.port,
-			env,
-			"CENTRS_PORT",
-			"port",
-			commentKv,
-			file,
-		)?.value;
+	const setting = (commentKv?: ResolvedSetting<number>, file: Env = {}) => {
+		try {
+			return resolveOptionalIntegerSetting(
+				request.port,
+				env,
+				"CENTRS_PORT",
+				"port",
+				commentKv,
+				file,
+			)?.value;
+		} catch {
+			return "invalid";
+		}
+	};
 	const direct = setting();
 	if (direct !== undefined) return direct;
 	const callerTyped =
@@ -542,6 +550,16 @@ function useRoute(
 	];
 }
 
+/** The adapter {@link openTransport} returns. */
+export interface TransportAdapter extends ProtocolAdapter {
+	/**
+	 * Connect now, so that `resolved` names the transport the first command will
+	 * use. Absent when the transport is already fixed. A failure rejects here and
+	 * again on that command.
+	 */
+	ready?(): Promise<void>;
+}
+
 /**
  * An adapter for a resolved request. It connects on first use, so a command's
  * offline checks still run before anything is dialed.
@@ -554,7 +572,7 @@ function useRoute(
 export function openTransport(
 	resolved: TransportResolved,
 	options: { timeoutMs?: number; signal?: AbortSignal } = {},
-): ProtocolAdapter {
+): TransportAdapter {
 	const state = resolved.transport;
 	if (state?.hop && !state.hop.answered) {
 		const { native, warning } = state.hop;
@@ -586,7 +604,7 @@ export function openTransport(
 }
 
 /** native-api as a default: connects lazily, and may become rest-api once. */
-class ImpliedTransport implements ProtocolAdapter {
+class ImpliedTransport implements TransportAdapter {
 	readonly capabilities: ProtocolAdapterCapabilities = {
 		retrieve: true,
 		execute: true,
@@ -607,6 +625,10 @@ class ImpliedTransport implements ProtocolAdapter {
 
 	get protocol(): RouterOsProtocol {
 		return this.resolved.via.value;
+	}
+
+	async ready(): Promise<void> {
+		await this.open();
 	}
 
 	inspect(

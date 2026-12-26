@@ -122,6 +122,12 @@ export async function* retrieveSample(
 				sample.durationMs,
 			);
 		}
+		// Without validation nothing has connected yet, and `started` names the
+		// transport. A failure here is the first read's, which reports it.
+		await unlessAborted(
+			(backend.ready?.() ?? Promise.resolve()).catch(() => {}),
+			abandon.signal,
+		);
 		const started = streamEnvelope(resolved, validation, null, {
 			kind: "started",
 		});

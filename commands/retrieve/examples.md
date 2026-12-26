@@ -7,7 +7,8 @@ test file is wrong; if a line passes only with `validate=false`, the
 **implementation** is wrong (see `docs/CONSTITUTION.md`).
 
 `$R` is `http://<host>:<rest-port>` resolved by quickchr. The `http://` is what
-selects rest-api: a port with no scheme and no `via` means native-api.
+selects rest-api: with no scheme and no `via`, a port other than 80 or 443 means
+native-api.
 `$U` / `$P` are CHR credentials provided by the test harness.
 Examples that assert envelope fields pass `--json`; plain text is the default
 for human CLI use.

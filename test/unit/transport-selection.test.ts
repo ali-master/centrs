@@ -932,6 +932,37 @@ describe("retries and streams", () => {
 		expect(codes(lines.at(-1)?.warnings ?? [])).toEqual(["transport/fallback"]);
 		expect(native.connections).toBe(1);
 	});
+
+	test("--sample without validation still names the transport it reads over", async () => {
+		const { native, rest, env } = await router("close");
+		const sample = async (behavior: NativeBehavior) => {
+			native.behavior = behavior;
+			const lines = [];
+			for await (const line of retrieveSample(
+				{ ...READ, sample: "20ms", count: 2, validate: false },
+				env,
+			))
+				lines.push(line);
+			return lines;
+		};
+		const switched = await sample("close");
+		expect(switched).toHaveLength(4);
+		expect(switched[0]).toMatchObject({ ok: true, meta: { via: "rest-api" } });
+		expect(codes(switched[0]?.warnings ?? [])).toEqual(["transport/fallback"]);
+		expect(native.connections).toBe(1);
+
+		// A final failure is still the first read's: `started`, then the summary.
+		const requests = rest.requests;
+		const refused = await sample({ trap: "invalid user name or password (6)" });
+		expect(refused).toHaveLength(2);
+		expect(refused[0]).toMatchObject({ ok: true, meta: { via: "native-api" } });
+		expect(refused[1]).toMatchObject({
+			ok: false,
+			error: { code: "transport/auth-failed" },
+		});
+		expect(native.connections).toBe(2);
+		expect(rest.requests).toBe(requests);
+	});
 });
 
 describe("fan-out", () => {
@@ -992,6 +1023,37 @@ describe("fan-out", () => {
 		await expect(
 			retrieveGroup({ ...read, group: "lab", via: "rest-api" }, configured),
 		).rejects.toMatchObject({ code: "usage/timeout-out-of-range" });
+	});
+
+	test("a target whose settings are invalid fails alone", async () => {
+		const rest = track(fakeRest());
+		const env = await withConfig(
+			await cdbEnv([
+				{ target: TARGET, comment: `via=rest-api www-port=${rest.port}` },
+				{ target: "localhost", comment: "" },
+			]),
+			{ CENTRS_PORT: "bogus" },
+		);
+		for (const envelope of [
+			await apiFanout({ endpoint: "ip/address" }, lab, env),
+			await executeFanout({ command: "/ip/address/print" }, lab, env),
+			await retrieveGroup({ path: READ.path, group: "lab" }, env),
+		]) {
+			expect(envelope.data.summary).toEqual({ total: 2, ok: 1, failed: 1 });
+			expect(envelope.data.targets[1]).toMatchObject({
+				ok: false,
+				error: { code: "settings/invalid-integer" },
+			});
+		}
+		// From the environment no target can override it, so none runs.
+		const requests = rest.requests;
+		const everywhere = { ...env, CENTRS_PORT: "bogus" };
+		const envelope = await executeFanout(ADD_ALL, lab, everywhere);
+		expect(envelope.data.summary).toEqual({ total: 2, ok: 0, failed: 2 });
+		await expect(
+			resolveExecuteRequest({ ...ADD, targetInput: "192.0.2.1" }, everywhere),
+		).rejects.toMatchObject({ code: "settings/invalid-integer" });
+		expect(rest.requests).toBe(requests);
 	});
 
 	test("the default worker count follows the selected transports", async () => {
