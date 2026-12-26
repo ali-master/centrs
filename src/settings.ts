@@ -33,6 +33,7 @@ import {
 	serializeCentrsError,
 } from "./errors.ts";
 import { plannedProtocols, type RouterOsProtocol } from "./protocols/index.ts";
+import { servicePortKeys } from "./resolver/comment-kv.ts";
 import {
 	DEFAULT_RECORD_TARGET,
 	defaultSettingsPath,
@@ -43,6 +44,7 @@ import {
 	readSettingsFileRaw,
 	resolveOptionalIntegerSetting,
 } from "./resolver/index.ts";
+import { parseServicePort, servicePortEnvKey } from "./resolver/settings.ts";
 
 // ── Envelope shape ───────────────────────────────────────────────────────────
 
@@ -276,6 +278,17 @@ export const settingsManagedKeys: readonly SettingsKeyDef[] = [
 		commentKvKey: "port",
 		parse: parseIntegerSetting,
 	},
+	...servicePortKeys.map(
+		(attr): SettingsKeyDef => ({
+			attr,
+			envKey: servicePortEnvKey(attr),
+			commentKvKey: attr,
+			parse(raw, key) {
+				const value = parseServicePort(raw, key);
+				return { value, write: String(value) };
+			},
+		}),
+	),
 	{
 		attr: "ssh-key",
 		envKey: "CENTRS_SSH_KEY",

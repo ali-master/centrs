@@ -24,7 +24,8 @@ import {
 	NATIVE_API_PORT,
 	NATIVE_API_TLS_PORT,
 } from "../protocols/native-api.ts";
-import type { CdbResolution, CommentKvOverrides } from "./cdb.ts";
+import type { CdbResolution } from "./cdb.ts";
+import type { ServicePortKey } from "./comment-kv.ts";
 import { normalizeMac } from "./mac.ts";
 import {
 	chooseSecret,
@@ -32,10 +33,12 @@ import {
 	TARGET_PASSWORD_SECRET,
 } from "./secret-source.ts";
 import {
+	parseServicePort,
 	type ResolvedSetting,
 	type ResolverSettingSource,
 	resolveOptionalIntegerSetting,
 	resolveStringSetting,
+	servicePortEnvKey,
 } from "./settings.ts";
 
 const ENV_HOST = "CENTRS_HOST";
@@ -259,14 +262,35 @@ export function resolveTarget(
 		: /^http:\/\//i.test(candidate)
 			? "http"
 			: undefined;
-	const service = selectServicePort(
-		via,
-		cdb?.overrides.servicePorts,
-		explicitScheme,
-	);
+	const fromSettings = (kind: "env" | "config") =>
+		selectServicePort(
+			via,
+			(key) => {
+				const name = servicePortEnvKey(key);
+				const raw = (kind === "env" ? env : config)[name];
+				if (raw === undefined) return undefined;
+				return {
+					value: parseServicePort(raw, name),
+					source: { kind, key: name },
+				};
+			},
+			explicitScheme,
+		);
+	const envService = fromSettings("env");
+	const service =
+		envService ??
+		selectServicePort(
+			via,
+			(key) => cdb?.overrides.servicePorts?.[key],
+			explicitScheme,
+		) ??
+		(cdb?.overrides.port || env[ENV_PORT] !== undefined
+			? undefined
+			: fromSettings("config"));
+	// A service key beats the generic port only in its own tier.
 	const portSetting = resolveOptionalIntegerSetting(
 		input.port,
-		env,
+		envService ? {} : env,
 		ENV_PORT,
 		"port",
 		service?.setting ?? cdb?.overrides.port,
@@ -360,7 +384,7 @@ export function resolveTarget(
 }
 
 /**
- * The CDB per-service port key for `via`, if one applies (#618). An explicit
+ * The per-service port key for `via`, if one applies (#618). An explicit
  * scheme picks the plain or TLS variant and never falls through to the other;
  * with no scheme the stored variant decides, secure first. Only valid values
  * reach here (the CDB coercer drops invalid ones), so an invalid key counts as
@@ -368,30 +392,21 @@ export function resolveTarget(
  */
 function selectServicePort(
 	via: RouterOsProtocol,
-	ports: CommentKvOverrides["servicePorts"],
+	read: (key: ServicePortKey) => ResolvedSetting<number> | undefined,
 	explicitScheme: "http" | "https" | undefined,
 ): { setting: ResolvedSetting<number>; tls: boolean } | undefined {
-	if (ports === undefined) {
-		return undefined;
-	}
 	if (via === "ssh") {
-		const setting = ports["ssh-port"];
+		const setting = read("ssh-port");
 		return setting ? { setting, tls: false } : undefined;
 	}
-	const pair =
-		via === "rest-api"
-			? { plain: ports["www-port"], secure: ports["www-ssl-port"] }
-			: via === "native-api"
-				? { plain: ports["api-port"], secure: ports["api-ssl-port"] }
-				: undefined;
-	if (pair === undefined) {
-		return undefined;
+	if (via !== "rest-api" && via !== "native-api") return undefined;
+	if (explicitScheme !== "http") {
+		const secure = read(via === "rest-api" ? "www-ssl-port" : "api-ssl-port");
+		if (secure) return { setting: secure, tls: true };
 	}
-	if (explicitScheme !== "http" && pair.secure) {
-		return { setting: pair.secure, tls: true };
-	}
-	if (explicitScheme !== "https" && pair.plain) {
-		return { setting: pair.plain, tls: false };
+	if (explicitScheme !== "https") {
+		const plain = read(via === "rest-api" ? "www-port" : "api-port");
+		if (plain) return { setting: plain, tls: false };
 	}
 	return undefined;
 }
